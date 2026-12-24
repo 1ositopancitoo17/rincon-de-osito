@@ -1,3 +1,4 @@
 [build]
+  command = "mkdir -p public netlify/functions && cp index.html public/ && cp api.mjs netlify/functions/"
   publish = "public"
   functions = "netlify/functions"
