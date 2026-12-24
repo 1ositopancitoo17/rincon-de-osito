@@ -157,7 +157,7 @@ background-position:top,bottom,top,bottom;background-size:100% 26px,100% 26px,10
   </div>
   <input type="file" id="archivoObra" accept="image/*" hidden>
 </details>
-  <h2>Ilustraciones anteriores</h2>
+  <h2>Mis ilustraciones</h2>
   <div id="minis"></div>
 </article>
 <aside>
@@ -318,7 +318,7 @@ function mostrar(campos = true){
   $("num").textContent = OBRAS.length ? `${i+1} / ${OBRAS.length}` : "0 / 0";
   $("ant").disabled = i <= 0;
   $("sig").disabled = i >= OBRAS.length-1;
-  document.querySelectorAll("#minis button").forEach((b,n) => b.setAttribute("aria-current", n+1===i));
+  document.querySelectorAll("#minis button").forEach((b,n) => b.setAttribute("aria-current", n===i));
   if(!$("visor").hidden){ $("visorImg").src = o.imagen; $("visorImg").alt = o.titulo; }
   if(editar && campos) llenarCampos();
 }
@@ -333,13 +333,13 @@ document.title = $("nombre").textContent = NOMBRE;
 $("banner").src = deco.banner || BANNER;
 pintarLinks($("atajos"), deco.atajos ?? ATAJOS);
 $("foto").src = deco.foto || FOTO;
-// Miniaturas: todas menos la más nueva, de la más nueva a la más vieja
+// Miniaturas: todas, de la más nueva a la más vieja
 function pintarMinis(){
-  $("minis").replaceChildren(...OBRAS.slice(1).map((o,n) => {
+  $("minis").replaceChildren(...OBRAS.map((o,n) => {
     const b = document.createElement("button");
     b.title = o.titulo;
     b.append(Object.assign(new Image(), {src:o.imagen, alt:o.titulo, loading:"lazy"}));
-    b.onclick = () => { i = n+1; mostrar(); $("obra").scrollIntoView({behavior:"smooth", block:"center"}); };
+    b.onclick = () => { i = n; mostrar(); $("obra").scrollIntoView({behavior:"smooth", block:"center"}); };
     return b;
   }));
 }
