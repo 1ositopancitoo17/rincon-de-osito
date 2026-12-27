@@ -1,5 +1,5 @@
 import { getStore } from "@netlify/blobs";
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 
 const TIPOS = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/avif": "avif" };
 const h = s => createHash("sha256").update(s).digest();
@@ -41,7 +41,7 @@ async function mensajes(req, tienda, ip) {
     return json({ id: d.id });
   }
   const id = Date.now() + "-" + randomUUID().slice(0, 8), llave = randomUUID();
-  await tienda.setJSON("msg/" + id, { id, nombre, texto, fecha: Date.now(), llave: h(llave).toString("hex") });
+  await tienda.setJSON("msg/" + id, { id, nombre, texto, icono: randomInt(3), fecha: Date.now(), llave: h(llave).toString("hex") });
   for (const vieja of (await claves()).slice(200)) await tienda.delete(vieja);
   return json({ id, llave });
 }
