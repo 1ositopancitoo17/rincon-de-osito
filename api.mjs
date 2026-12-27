@@ -1,5 +1,5 @@
 import { getStore } from "@netlify/blobs";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 
 const TIPOS = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/avif": "avif" };
 const h = s => createHash("sha256").update(s).digest();
@@ -14,11 +14,44 @@ async function autorizado(req) {
   return ok;
 }
 
-export default async req => {
+// Minichat: cualquiera puede escribir; cada quien edita solo lo suyo
+async function mensajes(req, tienda, ip) {
+  const claves = async () => (await tienda.list({ prefix: "msg/" })).blobs.map(b => b.key).sort().reverse();
+  if (req.method === "GET") {
+    const lista = await Promise.all((await claves()).slice(0, 50).map(k => tienda.get(k, { type: "json" })));
+    return json(lista.filter(Boolean).map(({ llave, ...m }) => m));
+  }
+  if (req.method !== "POST") return new Response("No existe", { status: 404 });
+  const cuerpo = await req.text();
+  if (cuerpo.length > 4000) return json({ error: "Mensaje demasiado largo" }, 413);
+  let d;
+  try { d = JSON.parse(cuerpo); } catch {}
+  const nombre = String(d?.nombre || "").trim().slice(0, 24);
+  const texto = String(d?.texto || "").trim().slice(0, 200);
+  if (!texto || d.trampa) return json({ error: "Escribe un mensaje" }, 400);
+  const limite = "lim/" + h(ip || "").toString("hex").slice(0, 24);
+  if (Date.now() - Number(await tienda.get(limite) || 0) < 15000) return json({ error: "Espera unos segundos antes de enviar otro." }, 429);
+  await tienda.set(limite, String(Date.now()));
+
+  if (d.id) {
+    const clave = "msg/" + d.id;
+    const m = (await claves()).includes(clave) && await tienda.get(clave, { type: "json" });
+    if (!m || m.llave !== h(String(d.llave)).toString("hex")) return json({ error: "No puedes editar este mensaje" }, 403);
+    await tienda.setJSON(clave, { ...m, nombre, texto, editado: true });
+    return json({ id: d.id });
+  }
+  const id = Date.now() + "-" + randomUUID().slice(0, 8), llave = randomUUID();
+  await tienda.setJSON("msg/" + id, { id, nombre, texto, fecha: Date.now(), llave: h(llave).toString("hex") });
+  for (const vieja of (await claves()).slice(200)) await tienda.delete(vieja);
+  return json({ id, llave });
+}
+
+export default async (req, context) => {
   const url = new URL(req.url);
   const ruta = url.pathname.replace("/api/", "");
   const tienda = getStore({ name: "rincon", consistency: "strong" });
 
+  if (ruta === "mensajes") return mensajes(req, tienda, context?.ip);
   if (req.method === "GET" && ruta === "datos") {
     return json(await tienda.get("datos", { type: "json" }));
   }
@@ -40,6 +73,11 @@ export default async req => {
   if (req.method !== "POST") return new Response("No existe", { status: 404 });
   if (!await autorizado(req)) return json({ error: "Contraseña incorrecta" }, 401);
   if (ruta === "acceso") return json({ ok: true });
+  if (ruta === "borrar-mensaje") {
+    const { id } = await req.json();
+    await tienda.delete("msg/" + String(id));
+    return json({ ok: true });
+  }
   if (ruta === "img") {
     const ext = TIPOS[req.headers.get("content-type")];
     if (!ext) return json({ error: "Formato de imagen no permitido" }, 415);
