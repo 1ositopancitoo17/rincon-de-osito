@@ -156,6 +156,9 @@ main,article,aside,section{min-width:0}
 #panel{max-height:32vh;overflow-y:auto}
 @media(max-width:600px){.pegatina{max-width:40vw}}
 
+.acomodable a{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.acomodable img{pointer-events:none;-webkit-touch-callout:none}
+.acomodable a.moviendo{transform:scale(1.15);opacity:.75;outline:3px dashed var(--acento)}
 /* ===== Blinkies, botones, contador y minichat ===== */
 .extra{max-width:1168px;margin:0 16px 20px}
 @media(min-width:1200px){.extra{margin:0 auto 20px}}
@@ -969,6 +972,50 @@ if(editar){
   $("fAlinNov").value = deco.alinNov || "left";
   $("fAlinNov").onchange = () => { deco.alinNov = $("fAlinNov").value; pintarNovedades(); };
 }
+
+// ----- Mantener presionado y arrastrar para acomodar (solo al editar) -----
+if(editar) [["banners","stamps"],["blinkies","blinkies"],["botones","botones"]].forEach(([idCaja, lista]) => {
+  const caja = $(idCaja);
+  caja.classList.add("acomodable");
+  caja.addEventListener("contextmenu", e => e.preventDefault());
+  caja.addEventListener("dragstart", e => e.preventDefault());
+  caja.addEventListener("pointerdown", e => {
+    const pieza = e.target.closest("a");
+    if(!pieza || !e.isPrimary || e.button) return;
+    const x0 = e.clientX, y0 = e.clientY, antes = [...caja.children];
+    let activo = false;
+    const espera = setTimeout(() => {
+      activo = true; pieza.classList.add("moviendo"); navigator.vibrate?.(30);
+    }, 350);
+    const sinDesliz = t => { if(activo) t.preventDefault(); };
+    const mover = m => {
+      if(m.pointerId !== e.pointerId) return;
+      if(!activo){ if(Math.hypot(m.clientX - x0, m.clientY - y0) > 10) terminar(m); return; }
+      const destino = document.elementFromPoint(m.clientX, m.clientY)?.closest("a");
+      if(!destino || destino === pieza || destino.parentNode !== caja) return;
+      const ahora = [...caja.children], de = ahora.indexOf(pieza), a = ahora.indexOf(destino);
+      // Se mueven las demás piezas, no la que está bajo el dedo
+      if(de < a) ahora.slice(de + 1, a + 1).forEach(n => caja.insertBefore(n, pieza));
+      else ahora.slice(a, de).reverse().forEach(n => pieza.after(n));
+    };
+    const terminar = f => {
+      if(f.pointerId !== e.pointerId) return;
+      clearTimeout(espera);
+      removeEventListener("pointermove", mover);
+      removeEventListener("pointerup", terminar);
+      removeEventListener("pointercancel", terminar);
+      document.removeEventListener("touchmove", sinDesliz);
+      if(!activo) return;
+      pieza.classList.remove("moviendo");
+      const viejo = deco[lista].slice();
+      deco[lista].splice(0, viejo.length, ...[...caja.children].map(n => viejo[antes.indexOf(n)]));
+    };
+    addEventListener("pointermove", mover);
+    addEventListener("pointerup", terminar);
+    addEventListener("pointercancel", terminar);
+    document.addEventListener("touchmove", sinDesliz, {passive:false});
+  });
+});
 
 // ----- Minichat de mensajitos anónimos -----
 let mios = {}, editandoMsg = "";
